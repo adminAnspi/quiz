@@ -325,7 +325,7 @@ textarea.input{resize:vertical;min-height:84px}
       <span class="ci">🎮</span><b>Player</b><small>Entra con il PIN e rispondi dal telefono</small>
     </button>
   </div>
-  <p class="ver">Versione 2.5</p>
+  <p class="ver">Versione 2.6</p>
 </section>
 
 <!-- ================= PLAYER: ENTRA ================= -->
@@ -464,7 +464,7 @@ textarea.input{resize:vertical;min-height:84px}
 <section id="v-hmanage" class="view">
   <div class="wrap">
     <header class="bar">
-      <h1>🎨 Domande e categorie <span class="ver" style="font-size:.9rem">v2.5</span></h1>
+      <h1>🎨 Domande e categorie <span class="ver" style="font-size:.9rem">v2.6</span></h1>
       <button class="btn dark sm" onclick="openDashboard()">← Pannello host</button>
     </header>
     <p class="lead" style="margin-top:0">Apri una categoria per vedere le sue domande, aggiungerne di nuove o eliminarle. Le domande del gioco che elimini si possono sempre ripristinare.</p>
@@ -527,7 +527,7 @@ textarea.input{resize:vertical;min-height:84px}
       <div class="pinchip"><span>PIN</span><b id="g-pin">------</b><button class="btn dark sm" onclick="copyPin()">📋 Copia</button></div>
       <div class="pill" id="g-meta"></div>
       <label class="pill" style="cursor:pointer" title="Dopo i risultati passa da sola alla domanda successiva">
-        <input type="checkbox" id="g-auto" onchange="onAutoToggle()" checked style="width:18px;height:18px;accent-color:#ffc83d;vertical-align:-3px"> ⏩ Avanza da sola
+        <input type="checkbox" id="g-auto" onchange="onAutoToggle()" style="width:18px;height:18px;accent-color:#ffc83d;vertical-align:-3px"> ⏩ Avanza da sola
       </label>
       <button class="btn dark sm" onclick="openProjector()" title="Apre lo schermo per il proiettore in una nuova finestra">📽️ Proiettore</button>
       <button class="btn ghost sm" onclick="hostCancel()">Chiudi la partita</button>
@@ -651,6 +651,7 @@ const TEST = window.__QZ || {};
 const BRAND_NAME = 'Circolo Oratorio ANSPI';
 const BRAND_SUB  = 'Don Michele FIORE';
 const POLL_P = TEST.pollP || 2000;     // ms tra un controllo e l'altro (player)
+const POLL_WAIT = TEST.pollW || 1000;  // ms (player in attesa della domanda: lobby e risultati)
 const POLL_H = TEST.pollH || 1500;     // ms (host)
 const AUTO_MS = TEST.autoMs || 6000;   // pausa sui risultati prima di passare da sola alla domanda dopo
 const SHAPES = ['▲', '◆', '●', '■'];
@@ -797,7 +798,14 @@ async function pollPlayer() {
     return;
   }
   applyPoll(r);
-  if (r.status !== 'finished') schedulePoll((P.answered && r.status === 'question' ? Math.min(POLL_P, 800) : POLL_P) + Math.random() * 300);
+  if (r.status !== 'finished') {
+    // in attesa della domanda si controlla spesso, così arriva prima su tutti i telefoni;
+    // mentre si risponde il cronometro gira sul telefono e basta controllare più di rado
+    let wait;
+    if (r.status === 'question') wait = P.answered ? Math.min(POLL_P, 800) : POLL_P;
+    else wait = POLL_WAIT;
+    schedulePoll(wait + Math.random() * 300);
+  }
 }
 
 function applyPoll(r) {
@@ -857,6 +865,7 @@ function buildQuestion(idx) {
     box.appendChild(b);
   });
   P.totalMs = q.limit * 1000;
+  P.shownAt = performance.now();   // momento in cui la domanda compare su QUESTO telefono
 }
 
 function syncTimer(ms) {
@@ -906,7 +915,8 @@ async function submitAnswer(arr) {
   P.answered = true;
   stopTick();
   showSent('sent');
-  const r = await apiRetry('apiAnswer', P.pin, P.id, P.qIdx, arr);
+  const clientMs = P.shownAt ? Math.round(performance.now() - P.shownAt) : -1;   // tempo impiegato, misurato sul telefono
+  const r = await apiRetry('apiAnswer', P.pin, P.id, P.qIdx, arr, clientMs);
   if (!r.ok) {
     if (r.late || r.stale) {
       showSent('late');
@@ -1097,7 +1107,7 @@ async function startGame() {
 function openHostGame() {
   show('v-hgame');
   H.stopped = false; H.autoFor = -1; H.shownPin = null; H.built = '';
-  H.auto = store.get('qz_auto') !== '0'; $('g-auto').checked = H.auto;
+  H.auto = store.get('qz_auto') === '1'; $('g-auto').checked = H.auto;   // di base MANUALE: avanzi tu con "Prossima domanda"
   H.nextAt = 0; H.nextFor = -1; H.advancing = false;
   if (!H.advT) H.advT = setInterval(tickAdv, 250);
   hStage('g-lobby');
