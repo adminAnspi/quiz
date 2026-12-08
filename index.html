@@ -325,7 +325,7 @@ textarea.input{resize:vertical;min-height:84px}
       <span class="ci">🎮</span><b>Player</b><small>Entra con il PIN e rispondi dal telefono</small>
     </button>
   </div>
-  <p class="ver">Versione 2.6</p>
+  <p class="ver">Versione 2.7</p>
 </section>
 
 <!-- ================= PLAYER: ENTRA ================= -->
@@ -464,7 +464,7 @@ textarea.input{resize:vertical;min-height:84px}
 <section id="v-hmanage" class="view">
   <div class="wrap">
     <header class="bar">
-      <h1>🎨 Domande e categorie <span class="ver" style="font-size:.9rem">v2.6</span></h1>
+      <h1>🎨 Domande e categorie <span class="ver" style="font-size:.9rem">v2.7</span></h1>
       <button class="btn dark sm" onclick="openDashboard()">← Pannello host</button>
     </header>
     <p class="lead" style="margin-top:0">Apri una categoria per vedere le sue domande, aggiungerne di nuove o eliminarle. Le domande del gioco che elimini si possono sempre ripristinare.</p>
@@ -524,7 +524,7 @@ textarea.input{resize:vertical;min-height:84px}
 <section id="v-hgame" class="view">
   <div class="wrap wide">
     <header class="bar">
-      <div class="pinchip"><span>PIN</span><b id="g-pin">------</b><button class="btn dark sm" onclick="copyPin()">📋 Copia</button></div>
+      <div class="pinchip"><span>PIN</span><b id="g-pin">------</b><button class="btn dark sm" onclick="copyPin()">📋 Copia</button><button class="btn dark sm" onclick="shareLink()" title="Invia il link per entrare">📤</button></div>
       <div class="pill" id="g-meta"></div>
       <label class="pill" style="cursor:pointer" title="Dopo i risultati passa da sola alla domanda successiva">
         <input type="checkbox" id="g-auto" onchange="onAutoToggle()" style="width:18px;height:18px;accent-color:#ffc83d;vertical-align:-3px"> ⏩ Avanza da sola
@@ -539,6 +539,10 @@ textarea.input{resize:vertical;min-height:84px}
           <h2>Entra con il PIN, o inquadra il codice</h2>
           <div><span class="bigpin" id="g-bigpin">------</span></div>
           <div class="url" id="g-url"></div>
+          <div class="row" style="justify-content:center;margin:4px 0 10px">
+            <button class="btn green" onclick="shareLink()">📤 Invia il link ai giocatori</button>
+            <button class="btn dark" onclick="copyLink()">📋 Copia link</button>
+          </div>
           <div class="qrbox" id="g-qrbox"><img id="g-qr" alt="Codice QR per entrare" onerror="this.parentNode.style.display='none'"></div>
           <div class="roster" id="g-roster"></div>
           <button id="g-start" class="btn green big" style="max-width:420px" onclick="hostNext()" disabled>▶ Inizia il quiz</button>
@@ -647,6 +651,11 @@ const BOOT = (function () {
   };
 })();
 const TEST = window.__QZ || {};
+/* ► INDIRIZZO PUBBLICO per i giocatori: link, QR e condivisione usano sempre questo,
+     anche se il pannello host è aperto da Apps Script o da un file sul computer. */
+const PUBLIC_URL = 'https://adminanspi.github.io/quiz/';
+const JOIN_BASE = PUBLIC_URL || BOOT.baseUrl;
+const joinLink = pin => JOIN_BASE + '?pin=' + pin;
 /* ► NOME DEL CIRCOLO: modifica solo qui (titolo della scheda, home e proiettore) */
 const BRAND_NAME = 'Circolo Oratorio ANSPI';
 const BRAND_SUB  = 'Don Michele FIORE';
@@ -1161,9 +1170,9 @@ function renderHost(r) {
 function renderLobbyHost(r) {
   if (H.shownPin !== r.pin) {
     H.shownPin = r.pin;
-    const url = BOOT.baseUrl + '?pin=' + r.pin;
+    const url = joinLink(r.pin);
     $('g-bigpin').textContent = r.pin;
-    $('g-url').textContent = 'oppure apri ' + BOOT.baseUrl + ' e scrivi il PIN';
+    $('g-url').textContent = url;
     $('g-qrbox').style.display = '';
     $('g-qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=0&data=' + encodeURIComponent(url);
   }
@@ -1291,6 +1300,20 @@ function copyText(text, okMsg, failMsg) {
   };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
 }
+function shareMsg(pin) { return '🎮 Quiz ANSPI! Entra nella partita da qui: ' + joinLink(pin) + '  (PIN ' + pin + ')'; }
+/* Sul telefono apre il menu "Condividi" (WhatsApp, Telegram…); sul computer copia il messaggio. */
+async function shareLink() {
+  const pin = (H.last && H.last.pin) || H.pin; if (!pin) return;
+  if (navigator.share) {
+    try { await navigator.share({ title: 'Quiz ANSPI', text: shareMsg(pin) }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  copyText(shareMsg(pin), 'Messaggio copiato: incollalo nella chat del gruppo');
+}
+function copyLink() {
+  const pin = (H.last && H.last.pin) || H.pin; if (!pin) return;
+  copyText(joinLink(pin), 'Link copiato: incollalo nella chat del gruppo');
+}
 function copyPin() {
   const pin = H.last && H.last.pin; if (!pin) return;
   copyText(pin, 'PIN ' + pin + ' copiato');
@@ -1300,7 +1323,7 @@ function copyPin() {
 async function openProjector() {
   const r = await api('apiProjectorLink', H.token, H.pin);
   if (bad(r)) return;
-  const url = BOOT.baseUrl + '?pj=' + r.code;
+  const url = JOIN_BASE + '?pj=' + r.code;
   let w = null;
   try { w = window.open(url, '_blank'); } catch (e) {}
   if (w) toast('Proiettore aperto: trascina quella finestra sullo schermo e premi F per lo schermo intero', 'ok');
@@ -1503,9 +1526,9 @@ function renderProj(r) {
     if (J.shownPin !== r.pin) {
       J.shownPin = r.pin;
       $('pj-pin').textContent = r.pin;
-      $('pj-url').textContent = 'oppure apri ' + BOOT.baseUrl + ' e scrivi il PIN';
+      $('pj-url').textContent = 'oppure apri ' + JOIN_BASE + ' e scrivi il PIN';
       $('pj-qr').parentNode.style.display = '';
-      $('pj-qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=0&data=' + encodeURIComponent(BOOT.baseUrl + '?pin=' + r.pin);
+      $('pj-qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=0&data=' + encodeURIComponent(joinLink(r.pin));
     }
     $('pj-roster').innerHTML = r.players.map(p => '<span class="chip">' + esc(p.name) + '</span>').join('') || '<span class="empty">Nessun giocatore ancora…</span>';
   } else if (r.status === 'finished') {
